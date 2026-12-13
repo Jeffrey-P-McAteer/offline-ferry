@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+libferry = { path = "../libferry" }
+
+image = { version = "0.25", default-features = false, features = ["png"] }
+tray-icon = { version = "0.28.0" }
+gtk = { version = "0.19" }
+

@@ -15,7 +15,10 @@ import shlex
 def cmd(*args):
   args = list(a for a in args if not a is None)
   print(f'> {shlex.join(args)}')
-  subprocess.run(args, check=True)
+  try:
+    subprocess.run(args, check=True)
+  except:
+    sys.exit(1)
 
 
 cmd('cargo', 'build', '--release')
