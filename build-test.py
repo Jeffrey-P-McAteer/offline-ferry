@@ -7,7 +7,18 @@
 # ///
 
 
+import os
+import sys
+import subprocess
+import shlex
 
+def cmd(*args):
+  args = list(a for a in args if not a is None)
+  print(f'> {shlex.join(args)}')
+  subprocess.run(args, check=True)
+
+
+cmd('cargo', 'build', '--release')
 
 
 
