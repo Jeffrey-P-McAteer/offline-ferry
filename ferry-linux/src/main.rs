@@ -13,7 +13,7 @@ fn main() {
     let (icon_rgba, icon_w, icon_h) = load_embedded_icon();
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(tray_menu))
-        .with_tooltip("system-tray - tray icon library!")
+        .with_tooltip("Ferry")
         .with_icon(tray_icon::Icon::from_rgba(
             icon_rgba, icon_w, icon_h
         ).expect("Failed to decode RGBA pixels"))
@@ -44,14 +44,11 @@ fn main() {
 ///
 /// Each pixel occupies 4 bytes: [R, G, B, A].
 fn load_embedded_icon() -> (Vec<u8>, u32, u32) {
-    use image::{ImageFormat, RgbaImage};
-    use std::io::Cursor;
-
     const PNG_DATA: &[u8] = include_bytes!("../../graphics/icon.png");
 
     let image = image::load_from_memory_with_format(
         PNG_DATA,
-        ImageFormat::Png,
+        image::ImageFormat::Png,
     )
     .expect("Failed to decode embedded PNG");
 
