@@ -15,7 +15,14 @@ fn main() {
         eprintln!("{:?}", e);
         return;
     }
-    let title = IconMenuItem::new("Ferry", true, None, None);
+
+    let (icon_rgba, icon_w, icon_h) = load_embedded_icon();
+
+    let title_icon = tray_icon::menu::Icon::from_rgba(
+        icon_rgba.clone(), icon_w, icon_h
+    ).expect("Failed to decode RGBA pixels");
+
+    let title = IconMenuItem::new("Ferry", true, Some(title_icon), None);
     let quit = MenuItem::new("Quit", true, None);
 
     // Save IDs before moving on
@@ -26,13 +33,14 @@ fn main() {
     tray_menu.append(&title).unwrap();
     tray_menu.append(&quit).unwrap();
 
-    let (icon_rgba, icon_w, icon_h) = load_embedded_icon();
+    let ferry_icon = tray_icon::Icon::from_rgba(
+        icon_rgba, icon_w, icon_h
+    ).expect("Failed to decode RGBA pixels");
+
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(tray_menu))
         .with_tooltip("Ferry")
-        .with_icon(tray_icon::Icon::from_rgba(
-            icon_rgba, icon_w, icon_h
-        ).expect("Failed to decode RGBA pixels"))
+        .with_icon(ferry_icon)
         .build()
         .unwrap();
 
