@@ -1,0 +1,11 @@
+
+The authors of Offline-Ferry disclaim any and all copyrights to the source code found in this repository.
+
+Offline-Ferry is built in the public domain for use by anyone
+and everyone without artificial limitations or restrictions to the use,
+modification, or distribution of the software.
+
+Signed,
+  Jeffrey McAteer
+
+
