@@ -20,8 +20,18 @@ def cmd(*args):
   except:
     sys.exit(1)
 
+def os_binary_name():
+  if sys.platform == "linux" or sys.platform == "linux2":
+    return "ferry-linux"
+  elif sys.platform == "darwin":
+    return "ferry-linux"
+  elif sys.platform == "win32":
+    return "ferry-linux.exe"
+  else:
+    raise Excpetion(f'Unknown OS: sys.platform={sys.platform}')
 
 cmd('cargo', 'build', '--release')
 
+cmd(os.path.abspath(os.path.join('target', 'release', os_binary_name())))
 
 

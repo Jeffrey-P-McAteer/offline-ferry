@@ -183,6 +183,7 @@ dependencies = [
 name = "ferry-linux"
 version = "0.1.0"
 dependencies = [
+ "glib",
  "gtk",
  "image",
  "libferry",
@@ -192,10 +193,16 @@ dependencies = [
 [[package]]
 name = "ferry-macos"
 version = "0.1.0"
+dependencies = [
+ "libferry",
+]
 
 [[package]]
 name = "ferry-windows"
 version = "0.1.0"
+dependencies = [
+ "libferry",
+]
 
 [[package]]
 name = "field-offset"
