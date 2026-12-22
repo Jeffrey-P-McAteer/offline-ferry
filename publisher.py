@@ -25,7 +25,8 @@ Usage:
     ./publisher.py --dmg-preview dmg.png    # draw the DMG window, without building
     ./publisher.py --version 2.0.0 --icon art/icon.svg --author "Me"
 
-Needs only `uv` and a Rust toolchain (rustup recommended). Everything else is
+Needs only `uv` and a Rust toolchain (rustup recommended), plus the development
+packages of any system libraries that ferry-linux links (GTK, ...). Everything else is
 installed by uv, plus one checksum-pinned download (rcodesign, for macOS signing).
 
 Edit Config below; every scalar or list field is also a --flag.
@@ -84,7 +85,7 @@ class Config:
     # -- identity --------------------------------------------------------------
     app_name: str = "Offline-Ferry"             # shown to users: Ferry.app, DMG title, .desktop Name
     exe_name: str = "ferry"             # shipped executable: ferry, ferry.exe
-    bundle_id: str = "com.jmcateer.ferry"  # CHANGE ME: reverse-DNS, must stay stable
+    bundle_id: str = "com.jmcateer.ferry"  # reverse-DNS, must stay stable
     version: str | None = None          # None = Cargo.toml
     author: str | None = None           # None = Cargo.toml authors[0]
     description: str | None = None      # None = Cargo.toml
@@ -101,11 +102,16 @@ class Config:
     # -- cargo -----------------------------------------------------------------
     profile: str = "release"
     cargo_args: tuple[str, ...] = ()    # e.g. ("--locked", "--features=foo")
+    # Replaces $RUSTFLAGS and every `rustflags` in cargo config files: settings such as
+    # target-cpu=native suit only this machine, and break or cripple released binaries.
+    rustflags: tuple[str, ...] = ()
 
     # -- linux -----------------------------------------------------------------
     linux_glibc: str = "2.28"           # oldest glibc to support (2.28 = Debian 10, RHEL 8)
-    linux_use_zig: bool = True          # False = system linker, host arch only; use this
-                                        # if you link distro libraries through pkg-config
+    linux_use_zig: bool = True          # False = system linker: host arch and host glibc only
+    # System libraries (GTK etc.) are found through the crates' own metadata. If the linker
+    # still cannot find one, add its pkg-config name here, e.g. ("alsa", "libudev").
+    linux_pkg_config: tuple[str, ...] = ()
     linux_categories: str = "Utility;"  # freedesktop.org menu categories
     linux_terminal: bool = False        # True for command-line programs
 
@@ -332,9 +338,135 @@ def macos_sdk(app: App) -> Path | None:
     return sdk
 
 
-def cargo_build(app: App, triple: str, link_args: list[str] = ()) -> Path:
+def build_env(cfg: Config) -> dict[str, str]:
+    """The environment for cargo, without compiler flags meant for local builds."""
+    env = dict(os.environ)
+    for name in ("CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "RUSTFLAGS"):
+        env.pop(name, None)
+        env.pop(f"TARGET_{name}", None)
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(cfg.rustflags)  # outranks all cargo config
+    return env
+
+
+def report_ignored_flags(root: Path) -> None:
+    ignored = [f"${n}" for n in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CFLAGS", "CXXFLAGS",
+                                 "CPPFLAGS", "LDFLAGS") if os.environ.get(n)]
+    home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    folders = dict.fromkeys([*(d / ".cargo" for d in (root, *root.parents)), home])
+    for path in (f / name for f in folders for name in ("config.toml", "config")):
+        if path.is_file() and re.search(r"^[^#\n]*rustflags", path.read_text(errors="replace"), re.M):
+            ignored.append(f"rustflags in {path}")
+    if ignored:
+        log("not used for these builds: " + ", ".join(ignored) + " (see Config.rustflags)")
+
+
+# -- Linux system libraries ----------------------------------------------------
+# To link against libgtk-3.so the linker needs its name and symbol list, not its code.
+# So the installed libraries are turned into empty stand-ins ("stubs") for the target.
+# One machine can then link for any architecture, and the result does not depend on the
+# build machine's glibc. Users' own copies of the real libraries are loaded at run time.
+
+def pkg_config_names(app: App, triple: str) -> tuple[list[str], Path]:
+    """pkg-config packages wanted by the crates in this build, and cargo's target folder."""
+    meta = json.loads(run(["cargo", "metadata", "--format-version=1", "--filter-platform", triple],
+                          cwd=app.root, stdout=subprocess.PIPE, text=True).stdout)
+    packages = {p["id"]: p for p in meta["packages"]}
+    links = {n["id"]: [d["pkg"] for d in n["deps"]] for n in meta["resolve"]["nodes"]}
+    todo = [i for i, p in packages.items() if p["name"] == app.package]
+    seen, names = set(todo), dict.fromkeys(app.cfg.linux_pkg_config)
+    while todo:
+        package = todo.pop()
+        deps = (packages[package]["metadata"] or {}).get("system-deps") or {}
+        for key, value in deps.items():
+            names[value.get("name", key) if isinstance(value, dict) else key] = None
+        new = [d for d in links[package] if d not in seen]
+        seen.update(new)
+        todo += new
+    return list(names), Path(meta["target_directory"])
+
+
+def shared_library_symbols(path: Path) -> tuple[str, dict[str, int | None]] | None:
+    """(soname, {symbol: size of a data object, or None for a function}) of a 64-bit ELF file."""
+    data = path.read_bytes()
+    if data[:6] != b"\x7fELF\x02\x01":
+        return None                         # e.g. a linker script
+    table, = struct.unpack_from("<Q", data, 40)
+    entry, count = struct.unpack_from("<HH", data, 58)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, table + i * entry) for i in range(count)]
+    soname, symbols = path.name, {}
+
+    def string(section, offset):
+        start = sections[section][4] + offset
+        return data[start:data.index(b"\0", start)].decode()
+
+    for _, kind, _, _, offset, size, link, _, _, _ in sections:
+        if kind == 6:                       # SHT_DYNAMIC
+            for tag, value in struct.iter_unpack("<QQ", data[offset:offset + size]):
+                if tag == 0:
+                    break
+                if tag == 14:               # DT_SONAME
+                    soname = string(link, value)
+        elif kind == 11:                    # SHT_DYNSYM
+            for name, info, _, index, _, length in struct.iter_unpack("<IBBHQQ", data[offset:offset + size]):
+                exported = info >> 4 in (1, 2, 10) and index not in (0, 0xFFF1)
+                if exported and info & 15 in (0, 1, 2, 10):
+                    symbols[string(link, name)] = length if info & 15 == 1 else None
+    return soname, symbols
+
+
+def make_link_stubs(app: App, triple: str) -> Path | None:
+    """Create stand-ins for the system libraries this build links; return their folder."""
+    names, target_dir = pkg_config_names(app, triple)
+    if not names:
+        return None
+    if not shutil.which("pkg-config"):
+        raise PublishError("ferry-linux links system libraries, so pkg-config must be installed")
+    libs, folders, missing = {}, {}, []
+    env = os.environ | {"PKG_CONFIG_ALLOW_SYSTEM_LIBS": "1"}
+    for name in names:
+        found = subprocess.run(["pkg-config", "--libs", name], env=env, capture_output=True, text=True)
+        if found.returncode:
+            missing.append(name)            # may be optional; if not, its crate will say so
+        for flag in found.stdout.split():
+            if flag.startswith("-l"):
+                libs[flag[2:]] = None
+            elif flag.startswith("-L"):
+                folders[Path(flag[2:])] = None
+    if missing:
+        log("pkg-config does not know: " + ", ".join(missing) + " (development package not installed?)")
+    folders |= dict.fromkeys(Path(d) for d in (
+        "/usr/lib64", f"/usr/lib/{platform.machine()}-linux-gnu", "/usr/lib"))
+
+    out = target_dir / "publisher-stubs" / triple
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    for lib in libs:
+        real = next((p for d in folders if (p := d / f"lib{lib}.so").is_file()), None)
+        parsed = shared_library_symbols(real) if real else None
+        # zig brings its own glibc, which must keep deciding the minimum glibc version.
+        if not parsed or lib in ("c", "m", "dl", "rt", "util", "pthread", "gcc_s"):
+            continue
+        soname, symbols = parsed
+        code, objects = [".text"], [".bss"]
+        for symbol, size in symbols.items():
+            if size is None:
+                code.append(f'.globl "{symbol}"\n.type "{symbol}",%function\n"{symbol}":')
+            else:
+                objects.append(f'.globl "{symbol}"\n.type "{symbol}",%object\n.size "{symbol}",{size}\n'
+                               f'.balign 16\n"{symbol}": .zero {max(size, 1)}')
+        source = out / f"{lib}.s"
+        source.write_text("\n".join([*code, ".byte 0", *objects,
+                                     '.section .note.GNU-stack,"",%progbits', ""]))
+        run([zig_path(), "cc", "-target", triple.replace("-unknown", ""), "-shared", "-nostdlib",
+             f"-Wl,-soname,{soname}", "-o", out / f"lib{lib}.so", source], capture_output=True, text=True)
+        made.append(lib)
+    log(f"linking {len(made)} system libraries through stubs: {', '.join(made)}")
+    return out
+
+
+def cargo_build(app: App, triple: str, link_args: list[str] | tuple = ()) -> Path:
     """Compile the package's binary for one triple; return the executable's path."""
-    cfg, env = app.cfg, dict(os.environ)
+    cfg, env = app.cfg, build_env(app.cfg)
     env["CARGO_ZIGBUILD_ZIG_PATH"] = str(zig_path())
     tool = Path(sys.executable).parent / "cargo-zigbuild"
     cargo = [tool if tool.exists() else "cargo-zigbuild"]
@@ -343,6 +475,10 @@ def cargo_build(app: App, triple: str, link_args: list[str] = ()) -> Path:
     if "linux" in triple:
         if cfg.linux_use_zig:
             target = f"{triple}.{cfg.linux_glibc}"
+            if stubs := make_link_stubs(app, triple):
+                link_args = [*link_args, f"-L{stubs}"]
+            # The .pc files describe this machine's libraries; the stubs make that fit.
+            env.setdefault("PKG_CONFIG_ALLOW_CROSS", "1")
         else:
             cargo = ["cargo"]
     elif "apple" in triple:
@@ -370,6 +506,9 @@ def cargo_build(app: App, triple: str, link_args: list[str] = ()) -> Path:
         elif "windows" in triple and link_args:
             hint = ("\nIf the linker reported duplicate resources, ferry-windows already embeds its "
                     "own:\nset windows_resources = False in Config.")
+        elif "linux" in triple:
+            hint = ("\nIf a system library or .pc file was not found, install its development package."
+                    "\nIf it is installed, add its pkg-config name to linux_pkg_config in Config.")
         raise PublishError(f"cargo failed for {triple}{hint}")
 
     for line in reversed(proc.stdout.splitlines()):
@@ -1240,6 +1379,7 @@ def main() -> int:
         metadata = json.loads(run(["cargo", "metadata", "--no-deps", "--format-version=1"],
                                   cwd=root, stdout=subprocess.PIPE, text=True).stdout)
         install_rust_targets(sorted({t for n in names for t in TARGETS[n]}), root)
+        report_ignored_flags(root)
         out = root / cfg.out_dir
         out.mkdir(parents=True, exist_ok=True)
     except PublishError as e:
