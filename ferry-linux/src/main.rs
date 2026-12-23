@@ -59,9 +59,9 @@ fn main() {
             let mut fc = fc.lock().unwrap();
 
             if event.id == title_id {
-                fc.on_event_menu_click(libferry::MenuItemName::Open);
+                fc.handle_event_menu_click(libferry::MenuItemName::Open);
             } else if event.id == quit_id {
-                fc.on_event_menu_click(libferry::MenuItemName::Exit);
+                fc.handle_event_menu_click(libferry::MenuItemName::Exit);
                 gtk::main_quit();
             } else {
                 println!("Unknown menu event: {:?}", event);
