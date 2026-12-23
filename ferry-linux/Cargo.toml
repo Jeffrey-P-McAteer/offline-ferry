@@ -6,8 +6,26 @@ edition = "2024"
 [dependencies]
 libferry = { path = "../libferry" }
 
-image = { version = "0.25", default-features = false, features = ["png"] }
-tray-icon = { version = "0.28.0" }
-glib = { version = "0.22.11" }
-gtk = { version = "0.19" }
+glib = { version = "*" }
+gio = { version = "*" }
+
+
+# Used for our window graphics
+[dependencies.gtk4]
+version = "0.11"
+
+# Used by tray_icon
+[dependencies.gtk3]
+package = "gtk"
+version = "0.19"
+
+[dependencies.image]
+version = "0.25"
+default-features = false
+features = ["png"]
+
+[dependencies.tray-icon]
+version = "0.28"
+default-features = false
+features = ["libappindicator", ]
 

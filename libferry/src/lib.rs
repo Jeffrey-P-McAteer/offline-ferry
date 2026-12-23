@@ -4,6 +4,10 @@ use std::num::NonZero;
 
 pub mod events;
 pub mod register_fns;
+pub mod conveniences;
+
+/// Keep in sync with publicher.py Config
+pub const FERRY_BUNDLE_ID: &'static str = "com.jmcateer.ferry";
 
 /**
  * Common data which all Ferry implementations use; this is OS-agnostic and the various frontends
@@ -14,6 +18,10 @@ pub struct FerryCommon {
   pub self_os_pid: Option<NonZero<u64>>,
   /// Injected by frontends to allow the library to request the main window be drawn
   pub open_main_window_fn: Option<Box<dyn Fn() + Send + Sync>>,
+  /// Storage space for frontends who want to hold OS or GUI framework-specific structs. Frontend is responsible for calling .downcast_*<T>() and handling all threading details.
+  pub frontend_userdata_0: Option<Box<dyn std::any::Any + Send + Sync>>,
+  pub frontend_userdata_1: Option<Box<dyn std::any::Any + Send + Sync>>,
+  pub frontend_userdata_2: Option<Box<dyn std::any::Any + Send + Sync>>,
 
 }
 
@@ -22,6 +30,9 @@ impl FerryCommon {
     FerryCommon {
       self_os_pid: None,
       open_main_window_fn: None,
+      frontend_userdata_0: None,
+      frontend_userdata_1: None,
+      frontend_userdata_2: None,
     }
   }
 }

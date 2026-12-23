@@ -11,14 +11,7 @@ impl FerryCommon {
     let event = event.as_ref();
     match event {
       FerryEvent::SystemMenuItemClicked { name: MenuItemName::Open } => {
-        match &self.open_main_window_fn {
-          Some(open_main_window_fn) => {
-            open_main_window_fn();
-          }
-          None => {
-            eprintln!("Warning, recieved {:?} and we do not have FerryCommon::open_main_window_fn registered yet!", event);
-          }
-        }
+        self.run_open_main_window_fn();
       }
       event => {
         println!("handle_event({:?})", event);
