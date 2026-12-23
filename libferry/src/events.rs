@@ -8,6 +8,21 @@ impl FerryCommon {
   }
 
   pub fn handle_event<E: AsRef<FerryEvent> + std::fmt::Debug>(&self, event: E) {
-    println!("handle_event({:?})", event);
+    let event = event.as_ref();
+    match event {
+      FerryEvent::SystemMenuItemClicked { name: MenuItemName::Open } => {
+        match &self.open_main_window_fn {
+          Some(open_main_window_fn) => {
+            open_main_window_fn();
+          }
+          None => {
+            eprintln!("Warning, recieved {:?} and we do not have FerryCommon::open_main_window_fn registered yet!", event);
+          }
+        }
+      }
+      event => {
+        println!("handle_event({:?})", event);
+      }
+    }
   }
 }

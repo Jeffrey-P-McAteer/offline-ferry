@@ -44,6 +44,10 @@ fn main() {
         .build()
         .unwrap();
 
+    fc.register_open_main_window_fn(Box::new(|| {
+        println!("TODO open windoew");
+    }));
+
     let fc = Arc::new(Mutex::new(fc));
 
     let fc_menu = Arc::clone(&fc);

@@ -14,4 +14,8 @@ impl FerryCommon {
   pub fn register_self_os_pid(&mut self, os_pid: NonZero<u64>) {
     self.self_os_pid = Some(os_pid);
   }
+
+  pub fn register_open_main_window_fn(&mut self, main_window_fn: Box<dyn Fn() + Send + Sync>) {
+    self.open_main_window_fn = Some(main_window_fn);
+  }
 }

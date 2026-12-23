@@ -12,6 +12,8 @@ pub mod register_fns;
 pub struct FerryCommon {
   /// Injected by frontends early, used to self-identify or use for OS message-sharing purposes
   pub self_os_pid: Option<NonZero<u64>>,
+  /// Injected by frontends to allow the library to request the main window be drawn
+  pub open_main_window_fn: Option<Box<dyn Fn() + Send + Sync>>,
 
 }
 
@@ -19,6 +21,7 @@ impl FerryCommon {
   pub fn init() -> FerryCommon {
     FerryCommon {
       self_os_pid: None,
+      open_main_window_fn: None,
     }
   }
 }
