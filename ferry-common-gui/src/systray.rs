@@ -1,14 +1,73 @@
 use crate::*;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
 use tray_icon::{TrayIconBuilder, TrayIconEvent, menu::{Menu, IconMenuItem, MenuItem, MenuEvent}};
+
+pub static EXIT_FLAG: AtomicBool = AtomicBool::new(false);
 
 pub fn run_systray() -> Result<(), Box<dyn std::error::Error>> {
     let mut fc = libferry::FerryCommon::init();
     fc.register_self_os_pid_u32(std::process::id());
 
+    let (child_proc_tx, child_proc_rx) = std::sync::mpsc::channel::<std::process::Child>();
+
     gtk3::init()?;
+
+    std::thread::spawn(move || {
+        let mut children: Vec<std::process::Child> = Vec::new();
+
+        loop {
+            if EXIT_FLAG.load(Ordering::Relaxed) {
+                break;
+            }
+
+            // Collect newly spawned children.
+            while let Ok(child) = child_proc_rx.try_recv() {
+                children.push(child);
+            }
+
+            // Reap exited children.
+            children.retain_mut(|child| {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        println!(
+                            "Child {} exited with code {:?}",
+                            child.id(),
+                            status.code()
+                        );
+                        false
+                    }
+                    Ok(None) => true,
+                    Err(e) => {
+                        eprintln!("Failed to wait for child {}: {}", child.id(), e);
+                        false
+                    }
+                }
+            });
+
+            std::thread::sleep(std::time::Duration::from_millis(1000));
+        }
+
+        // Reap remaining children before exiting.
+        for mut child in children {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    println!(
+                        "Child {} exited with code {:?}",
+                        child.id(),
+                        status.code()
+                    );
+                }
+                Ok(None) => {
+                    // Still running. Do not block shutdown.
+                }
+                Err(e) => {
+                    eprintln!("Failed to wait for child {}: {}", child.id(), e);
+                }
+            }
+        }
+    });
 
     let (icon_rgba, icon_w, icon_h) = load_embedded_icon();
 
@@ -41,10 +100,24 @@ pub fn run_systray() -> Result<(), Box<dyn std::error::Error>> {
         .build()
         .expect("Failed to build Tray Icon");
 
-    fc.register_open_main_window_fn(Box::new(|| {
-        glib::MainContext::default().invoke(move || {
-            crate::reexecute_self_nonblocking(["open-window"]);
-        });
+    fc.register_open_main_window_fn(Box::new({
+        let child_proc_tx = child_proc_tx.clone();
+        move || {
+            let child_proc_tx = child_proc_tx.clone();
+            glib::MainContext::default().invoke(move || {
+                match crate::reexecute_self_nonblocking(["open-window"]) {
+                    Ok(child_proc) => {
+                        let res = child_proc_tx.send(child_proc);
+                        if let Err(e) = res {
+                            eprintln!("{:?}", e);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("{:?}", e);
+                    }
+                }
+            });
+        }
     }));
 
     let fc = Arc::new(Mutex::new(fc));
@@ -65,6 +138,7 @@ pub fn run_systray() -> Result<(), Box<dyn std::error::Error>> {
                 fc.handle_event_menu_click(libferry::MenuItemName::Open);
             } else if event.id == quit_id {
                 fc.handle_event_menu_click(libferry::MenuItemName::Exit);
+                EXIT_FLAG.store(true, Ordering::Relaxed);
                 std::process::exit(0);
             } else {
                 println!("Unknown menu event: {:?}", event);
