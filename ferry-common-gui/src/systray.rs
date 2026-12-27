@@ -37,7 +37,7 @@ pub fn run_systray() -> Result<(), Box<dyn std::error::Error>> {
         .with_menu_on_left_click(true)
         .with_menu_on_right_click(true)
         .with_icon(ferry_icon)
-        .with_guid(123456 as u128 /* TODO make a better one, dynamically avoiding other app GUIDs - Windows only requirement */)
+        .with_guid(libferry::FERRY_SYSTRAY_ID_WINGUID)
         .build()
         .expect("Failed to build Tray Icon");
 

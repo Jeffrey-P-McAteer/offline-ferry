@@ -25,10 +25,8 @@ pub fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     let mut fc = libferry::FerryCommon::init();
     fc.register_self_os_pid_u32(std::process::id());
 
-    //gtk3::init()?;
-
     let app = gtk3::Application::builder()
-        .application_id(libferry::FERRY_BUNDLE_ID)
+        .application_id(libferry::FERRY_MAIN_WINDOW_ID)
         .build();
 
     app.connect_activate(|app| {

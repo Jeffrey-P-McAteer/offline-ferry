@@ -7,9 +7,11 @@ pub mod register_fns;
 pub mod conveniences;
 pub mod cli;
 
-/// Keep in sync with publicher.py Config
+/// Keep in sync with publisher.py Config
 pub const FERRY_BUNDLE_ID: &'static str = "com.jmcateer.ferry";
-
+pub const FERRY_MAIN_WINDOW_ID: &'static str = "com.jmcateer.ferry.MainWindow";
+pub const FERRY_SYSTRAY_ID: &'static str = "com.jmcateer.ferry.SystemTray";
+pub const FERRY_SYSTRAY_ID_WINGUID: u128 = 0xff00ff00ff00ff00ff00ff00ff00ff00 as u128;
 /**
  * Common data which all Ferry implementations use; this is OS-agnostic and the various frontends
  * send common events into this structure to be processed.
