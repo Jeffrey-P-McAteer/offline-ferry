@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
   "libferry",
+  "ferry-common-gui",
   "ferry-linux",
   "ferry-macos",
   "ferry-windows",

@@ -5,6 +5,7 @@ use std::num::NonZero;
 pub mod events;
 pub mod register_fns;
 pub mod conveniences;
+pub mod cli;
 
 /// Keep in sync with publicher.py Config
 pub const FERRY_BUNDLE_ID: &'static str = "com.jmcateer.ferry";

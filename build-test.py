@@ -32,6 +32,6 @@ def os_binary_name():
 
 cmd('cargo', 'build', '--release')
 
-cmd(os.path.abspath(os.path.join('target', 'release', os_binary_name())))
+cmd(os.path.abspath(os.path.join('target', 'release', os_binary_name())), *sys.argv[1:] )
 
 
