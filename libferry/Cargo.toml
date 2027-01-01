@@ -5,6 +5,17 @@ edition = "2024"
 
 [dependencies]
 
+ciborium = "0.2"
+
+[dependencies.sysinfo]
+version = "0.40"
+
+[dependencies.interprocess]
+version = "2.4.11"
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
 
 [dependencies.clap]
 version = "4"

@@ -66,4 +66,13 @@ impl AsRef<MenuItemName> for MenuItemName {
     }
 }
 
+#[derive(Debug,Clone,serde::Serialize, serde::Deserialize)]
+pub enum IpcMsg {
+  #[serde(rename = "1")]
+  QuitAllFerryProcesses,
+
+  #[serde(rename = "2")]
+  FocusMainWindow,
+
+}
 
